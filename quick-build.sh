@@ -15,7 +15,8 @@ docker build -t ckb-next-build .
 echo "📤 Extracting package..."
 rm -rf ./package
 mkdir -p ./package
-docker run --rm -v $(pwd)/package:/host ckb-next-build cp /output/ckb-next.deb /host/
+docker run --rm --user $(id -u):$(id -g) -v $(pwd)/package:/host ckb-next-build cp /output/ckb-next.deb /host/
+chmod +x ./package/ckb-next.deb
 
 # Show results
 if [ -f "./package/ckb-next.deb" ]; then
