@@ -39,7 +39,7 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy source code
+# Copy source code (including .git for version determination)
 COPY . /ckb-next
 
 # Create systemd directory for daemon
@@ -58,15 +58,31 @@ RUN rm -rf ./build && \
         -DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX} \
         -DSAFE_INSTALL=ON \
         -DSAFE_UNINSTALL=ON \
-        -DWERROR=OFF && \
+        -DWERROR=OFF \
+        -Dckb-next_VERSION_IS_RELEASE=ON \
+        -Dckb-next_VERSION_PATCH_EXTRA="" && \
     export CMAKE_BUILD_PARALLEL_LEVEL=${BUILD_PARALLEL_LEVEL:-$(nproc)} && \
-    cmake --build build && \
-    cmake --build build --target package
+    cmake --build build
+
+# Package using cpack (following the GitHub Actions workflow)
+RUN cd build && \
+    sed -i 's/set(CPACK_PACKAGE_VERSION_PATCH "2-")/set(CPACK_PACKAGE_VERSION_PATCH "2")/' CPackConfig.cmake && \
+    cpack --config CPackConfig.cmake
 
 # Create output directory for easy access to built packages
 RUN mkdir -p /output && \
     find build -name "*.deb" -exec cp {} /output/ \; && \
     find build -name "*.tar.gz" -maxdepth 2 -exec cp {} /output/ \;
+
+# Fix the version in the .deb package
+RUN cd /output && \
+    dpkg-deb --extract ckb-next.deb /tmp/extract && \
+    dpkg-deb --control ckb-next.deb /tmp/control && \
+    sed -i 's/Version: 0\.6\.2-$/Version: 0.6.2/' /tmp/control/control && \
+    mkdir -p /tmp/extract/DEBIAN && \
+    cp -r /tmp/control/* /tmp/extract/DEBIAN/ && \
+    dpkg-deb --build /tmp/extract ckb-next-fixed.deb && \
+    mv ckb-next-fixed.deb ckb-next.deb
 
 # Default command
 CMD ["bash"]
